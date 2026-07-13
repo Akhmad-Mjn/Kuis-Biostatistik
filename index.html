@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Biostatistik Quiz - Kahoot Style</title>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap');
 
         * {
             box-sizing: border-box;
@@ -38,19 +38,25 @@
         .timer-circle {
             background-color: #864cbf;
             color: white;
-            width: 50px;
-            height: 50px;
+            width: 55px;
+            height: 55px;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.2rem;
-            animation: pulse 1s infinite;
+            font-size: 1.5rem;
+            font-weight: 800;
+        }
+
+        /* ANIMASI WAKTU MAU HABIS */
+        .timer-warning {
+            background-color: #e21b3c;
+            animation: pulse 0.5s infinite;
         }
 
         @keyframes pulse {
             0% { transform: scale(1); }
-            50% { transform: scale(1.05); }
+            50% { transform: scale(1.1); }
             100% { transform: scale(1); }
         }
 
@@ -75,10 +81,14 @@
             border-radius: 8px;
             box-shadow: 0 4px 10px rgba(0,0,0,0.1);
             text-align: center;
-            font-size: 2rem;
+            font-size: 1.8rem;
             margin-bottom: 40px;
             width: 90%;
-            max-width: 800px;
+            max-width: 900px;
+            min-height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
         /* ANSWER GRID (Kahoot Style) */
@@ -96,7 +106,7 @@
             border: none;
             border-radius: 8px;
             color: white;
-            font-size: 1.5rem;
+            font-size: 1.3rem;
             font-weight: bold;
             cursor: pointer;
             transition: opacity 0.2s;
@@ -104,11 +114,12 @@
             align-items: center;
             justify-content: center;
             padding: 20px;
-            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+            box-shadow: 0 5px 0 rgba(0,0,0,0.2);
+            position: relative;
         }
         
         .answer-btn:hover { opacity: 0.9; }
-        .answer-btn:active { transform: translateY(4px); box-shadow: none; }
+        .answer-btn:active { transform: translateY(5px); box-shadow: none; }
 
         /* Kahoot Colors */
         .bg-red { background-color: #e21b3c; }
@@ -118,14 +129,16 @@
 
         /* START & RESULT SCREENS */
         .start-btn {
-            background-color: #333;
+            background-color: #864cbf;
             color: white;
             font-size: 2rem;
             padding: 20px 40px;
             border: none;
             border-radius: 8px;
             cursor: pointer;
+            box-shadow: 0 5px 0 rgba(0,0,0,0.2);
         }
+        .start-btn:active { transform: translateY(5px); box-shadow: none; }
         
         .score-board {
             background-color: #864cbf;
@@ -133,8 +146,9 @@
             padding: 40px;
             border-radius: 10px;
             text-align: center;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
         }
-        .score-board h1 { font-size: 3rem; margin: 0; }
+        .score-board h1 { font-size: 4rem; margin: 0; }
         .score-board p { font-size: 2rem; }
 
         /* FEEDBACK OVERLAY */
@@ -142,30 +156,35 @@
             position: absolute;
             top: 0; left: 0; width: 100%; height: 100%;
             display: none;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             color: white;
-            font-size: 4rem;
+            font-size: 3rem;
             z-index: 100;
         }
+        .points-added { font-size: 5rem; font-weight: 800; margin-top: 20px; }
     </style>
 </head>
 <body>
 
     <!-- OVERLAY BENAR/SALAH -->
-    <div id="feedback-overlay"></div>
+    <div id="feedback-overlay">
+        <div id="feedback-text"></div>
+        <div id="feedback-points" class="points-added"></div>
+    </div>
 
     <!-- START SCREEN -->
     <div id="start-screen" class="screen active">
-        <h1 style="font-size: 3rem; margin-bottom: 10px;">Kuis Biostatistik</h1>
-        <p style="font-size: 1.5rem; margin-bottom: 40px;">Semakin cepat menjawab, skor semakin tinggi!</p>
-        <button class="start-btn" onclick="startQuiz()">Mulai Kuis</button>
+        <h1 style="font-size: 3.5rem; margin-bottom: 10px;">Kuis Biostatistik</h1>
+        <p style="font-size: 1.5rem; margin-bottom: 40px; text-align: center;">15 Soal • Semakin cepat menjawab, skor semakin tinggi!</p>
+        <button class="start-btn" onclick="startQuiz()">Mulai & Aktifkan Suara</button>
     </div>
 
     <!-- QUIZ SCREEN -->
     <div id="quiz-screen" class="screen">
         <div class="header">
-            <div id="question-counter">1 / 5</div>
+            <div id="question-counter">1 / 15</div>
             <div class="timer-circle" id="timer">20</div>
             <div>Skor: <span id="score">0</span></div>
         </div>
@@ -187,26 +206,121 @@
             <p>Total Skor Anda:</p>
             <h1 id="final-score">0</h1>
         </div>
-        <button class="start-btn" style="margin-top: 30px;" onclick="location.reload()">Main Lagi</button>
+        <button class="start-btn" style="margin-top: 30px; background-color: #333;" onclick="location.reload()">Main Lagi</button>
     </div>
 
     <script>
-        // BANK SOAL
+        // --- SISTEM SUARA (WEB AUDIO API) ---
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(frequency, type, duration) {
+            if (!audioCtx) return;
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        function playTick() { playTone(400, 'sine', 0.1); }
+        function playWarningTick() { playTone(600, 'square', 0.1); }
+        function playCorrect() { 
+            playTone(523.25, 'sine', 0.1); // Nada C
+            setTimeout(() => playTone(659.25, 'sine', 0.2), 100); // Nada E
+        }
+        function playWrong() { playTone(150, 'sawtooth', 0.3); } // Suara Buzz
+
+        // --- BANK SOAL (15 NOMOR) ---
         const questions = [
             {
-                q: "Uji apa yang digunakan untuk beda 2 mean sampel berpasangan?",
-                options: ["Paired T-Test", "Independent T-Test", "ANOVA", "Chi-Square"],
-                answer: 0
-            },
-            {
-                q: "Nilai p-value = 0.02 (alpha 0.05). Apa keputusannya?",
-                options: ["Gagal tolak H0", "Tolak H0", "Data tidak normal", "Hitung ulang"],
+                q: "1. Keputusan untuk menolak Hipotesis Nol (H0) diambil secara statistik apabila...",
+                options: ["P-value > alpha", "P-value < alpha", "T-hitung < T-tabel", "CI mengandung nol"],
                 answer: 1
             },
             {
-                q: "Syarat uji Independent T-Test adalah varians harus homogen. Uji apa yang dipakai?",
-                options: ["Shapiro-Wilk", "Pearson", "Levene's Test", "Kolmogorov"],
+                q: "2. Peneliti memilih lansia yang rutin senam selama 6 bulan berturut-turut. Teknik sampling ini disebut...",
+                options: ["Random Sampling", "Cluster Sampling", "Purposive Sampling", "Accidental Sampling"],
                 answer: 2
+            },
+            {
+                q: "3. Uji prasyarat untuk memastikan varians dua kelompok sama (homogen) sebelum uji T-Test adalah...",
+                options: ["Levene's Test", "Shapiro-Wilk", "Uji Korelasi", "Uji Wilcoxon"],
+                answer: 0
+            },
+            {
+                q: "4. Apa risiko jika menguji beda rata-rata 3 kelompok menggunakan T-Test berulang kali (bukan ANOVA)?",
+                options: ["Data jadi tidak normal", "Alpha Inflation (Kesalahan Tipe I)", "Ubah skala ukur", "Penurunan rata-rata"],
+                answer: 1
+            },
+            {
+                q: "5. Nilai Odds Ratio (OR) = 1,00 pada paparan asap rokok dan ISPA bermakna...",
+                options: ["Rokok menyebabkan ISPA", "Rokok mencegah ISPA", "Tidak ada risiko beda antara perokok & bukan", "Pasti terkena ISPA"],
+                answer: 2
+            },
+            {
+                q: "6. Uji parametrik untuk mengetahui beda nilai tekanan darah pasien SEBELUM dan SESUDAH intervensi adalah...",
+                options: ["Independent T-Test", "One-Way ANOVA", "Chi-Square", "Paired T-Test"],
+                answer: 3
+            },
+            {
+                q: "7. Uji alternatif non-parametrik pengganti Independent T-Test apabila data tidak normal adalah...",
+                options: ["Mann-Whitney", "Kruskal-Wallis", "Wilcoxon", "McNemar"],
+                answer: 0
+            },
+            {
+                q: "8. Jika syarat sel harapan < 5 tidak terpenuhi pada uji Chi-Square 2x2, nilai apa yang dibaca?",
+                options: ["Pearson Chi-Square", "Fisher's Exact Test", "Yates Correction", "Linear by Linear"],
+                answer: 1
+            },
+            {
+                q: "9. Derajat Kebebasan (df) uji Independent T-Test jika kelompok intervensi 20 dan kontrol 20 responden adalah...",
+                options: ["20", "40", "38", "39"],
+                answer: 2
+            },
+            {
+                q: "10. Uji korelasi yang tepat untuk mengetahui hubungan antara variabel berskala Ordinal dengan Ordinal adalah...",
+                options: ["Pearson", "Spearman Rank", "Regresi Linier", "ANOVA"],
+                answer: 1
+            },
+            {
+                q: "11. Pola titik pada diagram pencar (Scatter plot) bergerak lurus dari kiri bawah ke kanan atas mengartikan...",
+                options: ["Korelasi Negatif", "Tidak ada korelasi", "Korelasi Positif", "Multikolinearitas"],
+                answer: 2
+            },
+            {
+                q: "12. Syarat mutlak Regresi Linier Berganda adalah tidak boleh ada korelasi antar variabel independen. Ini disebut...",
+                options: ["Autokorelasi", "Uji Normalitas", "Multikolinearitas", "Homoskedastisitas"],
+                answer: 2
+            },
+            {
+                q: "13. Nilai F-hitung pada tabel output ANOVA didapatkan dari pembagian antara...",
+                options: ["Total Sum Squares & df", "Alpha & P-Value", "MS Between & MS Within Groups", "Koefisien Korelasi"],
+                answer: 2
+            },
+            {
+                q: "14. Uji non-parametrik untuk membandingkan 3 kelompok data bebas (misal: nyeri pada balutan A, B, C) adalah...",
+                options: ["Friedman Test", "Kruskal-Wallis", "Wilcoxon", "Mann-Whitney"],
+                answer: 1
+            },
+            {
+                q: "15. Confidence Interval 95% pada hasil penelitian berarti peneliti...",
+                options: ["Toleransi error 95%", "Yakin 95% intervensi sembuh", "Sampel minimum 95", "Yakin 95% parameter populasi di rentang itu"],
+                answer: 3
             }
         ];
 
@@ -217,6 +331,7 @@
         const timePerQuestion = 20; // Detik
 
         function startQuiz() {
+            initAudio(); // Inisialisasi suara saat diklik
             document.getElementById('start-screen').classList.remove('active');
             document.getElementById('quiz-screen').classList.add('active');
             loadQuestion();
@@ -233,6 +348,8 @@
 
             timeLeft = timePerQuestion;
             document.getElementById('timer').innerText = timeLeft;
+            document.getElementById('timer').classList.remove('timer-warning');
+
             clearInterval(timerInterval);
             timerInterval = setInterval(updateTimer, 1000);
         }
@@ -240,9 +357,18 @@
         function updateTimer() {
             timeLeft--;
             document.getElementById('timer').innerText = timeLeft;
+            
+            if (timeLeft <= 5 && timeLeft > 0) {
+                document.getElementById('timer').classList.add('timer-warning');
+                playWarningTick();
+            } else if (timeLeft > 0) {
+                playTick();
+            }
+
             if (timeLeft <= 0) {
                 clearInterval(timerInterval);
-                showFeedback(false, "Waktu Habis!");
+                playWrong();
+                showFeedback(false, "WAKTU HABIS", 0);
             }
         }
 
@@ -251,21 +377,30 @@
             const isCorrect = selectedIndex === questions[currentQuestion].answer;
             
             if (isCorrect) {
-                // Kalkulasi poin khas Kahoot (maks 1000, berkurang berdasar waktu)
+                playCorrect();
+                // Poin maksimal 1000 per soal
                 const points = Math.round((timeLeft / timePerQuestion) * 1000);
                 score += points;
                 document.getElementById('score').innerText = score;
-                showFeedback(true, `+${points}`);
+                showFeedback(true, "BENAR!", points);
             } else {
-                showFeedback(false, "Salah!");
+                playWrong();
+                showFeedback(false, "SALAH!", 0);
             }
         }
 
-        function showFeedback(isCorrect, text) {
+        function showFeedback(isCorrect, text, points) {
             const overlay = document.getElementById('feedback-overlay');
             overlay.style.display = 'flex';
-            overlay.innerText = text;
-            overlay.style.backgroundColor = isCorrect ? 'rgba(38, 137, 12, 0.9)' : 'rgba(226, 27, 60, 0.9)'; // Green or Red
+            document.getElementById('feedback-text').innerText = text;
+            
+            if (isCorrect) {
+                document.getElementById('feedback-points').innerText = `+${points}`;
+                overlay.style.backgroundColor = 'rgba(38, 137, 12, 0.95)'; // Green Kahoot
+            } else {
+                document.getElementById('feedback-points').innerText = "";
+                overlay.style.backgroundColor = 'rgba(226, 27, 60, 0.95)'; // Red Kahoot
+            }
 
             setTimeout(() => {
                 overlay.style.display = 'none';
@@ -275,13 +410,14 @@
                 } else {
                     endQuiz();
                 }
-            }, 1500); // Tampil 1,5 detik
+            }, 1800); // Overlay muncul 1.8 detik agar terbaca
         }
 
         function endQuiz() {
             document.getElementById('quiz-screen').classList.remove('active');
             document.getElementById('result-screen').classList.add('active');
             document.getElementById('final-score').innerText = score;
+            playCorrect(); // Suara apresiasi di akhir
         }
     </script>
 </body>
